@@ -11,7 +11,7 @@ import {
   type Activity,
 } from "eve/events";
 import { useEveAgent } from "eve/react";
-import { AlertCircleIcon, BrainIcon, PlusIcon, SquareIcon } from "lucide-react";
+import { AlertCircleIcon, BrainIcon, MicIcon, MicOffIcon, PlusIcon, SquareIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import {
   Conversation,
@@ -33,6 +33,7 @@ import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
 import { cn } from "@/lib/utils";
 import { AgentMessage } from "./agent-message";
 import { WEB_CHAT_AGENT } from "@/app/eve-agent";
+import { useVoiceConversation } from "./use-voice-conversation";
 
 const DEFAULT_AGENT_NAME = "restless-agentx";
 const AGENT_NAME = WEB_CHAT_AGENT ?? DEFAULT_AGENT_NAME;
@@ -77,6 +78,18 @@ export function AgentChat({
   });
 
   const isBusy = agent.status === "busy";
+  const latestReply =
+    latestAssistant(agent.messages)
+      ?.parts.flatMap((part) => (part.type === "text" ? [part.text] : []))
+      .join(" ") ?? "";
+  const voice = useVoiceConversation({
+    busy: isBusy,
+    latestReply,
+    onTranscript: (text) => {
+      hasSubmittedMessage.current = true;
+      void agent.send(text, activeTurn(agent.view) !== undefined ? { turnPolicy: "steer" } : undefined);
+    },
+  });
   // A turn waiting on a person is open while the store is idle; it still takes steering and Stop.
   const turnOpen = activeTurn(agent.view) !== undefined;
   const isResuming = agent.status === "resuming";
@@ -151,6 +164,14 @@ export function AgentChat({
     await agent.send(parts, options);
   };
 
+  const voiceLabel = voice.enabled
+    ? voice.listening
+      ? "Listening…"
+      : voice.speaking
+        ? "Speaking…"
+        : "Thinking…"
+    : undefined;
+
   const composer = (
     <PromptInput onSubmit={handleSubmit}>
       <PromptInputTextarea
@@ -164,6 +185,17 @@ export function AgentChat({
         isResuming={isResuming}
         onCancel={requestCancellation}
       />
+      {voice.supported ? (
+        <PromptInputButton
+          aria-label={voice.enabled ? "Stop voice conversation" : "Start voice conversation"}
+          aria-pressed={voice.enabled}
+          className="absolute right-12 bottom-2.5"
+          onClick={voice.toggle}
+          variant={voice.enabled ? "default" : "outline"}
+        >
+          {voice.enabled ? <MicOffIcon className="size-4" /> : <MicIcon className="size-4" />}
+        </PromptInputButton>
+      ) : null}
     </PromptInput>
   );
 
@@ -227,10 +259,22 @@ export function AgentChat({
             <h1 className="font-medium text-5xl tracking-tighter">{AGENT_NAME}</h1>
           </div>
         )}
-        <div className="w-full">{composer}</div>
+        <div className="w-full">
+          {voiceLabel || voice.error ? (
+            <p aria-live="polite" className="mb-2 text-center text-muted-foreground text-sm">
+              {voice.error ?? voiceLabel}
+            </p>
+          ) : null}
+          {composer}
+        </div>
       </div>
     </main>
   );
+}
+
+function latestAssistant<T extends { readonly role: string }>(messages: readonly T[]) {
+  const last = messages.at(-1);
+  return last?.role === "assistant" ? last : undefined;
 }
 
 function ComposerAction({
