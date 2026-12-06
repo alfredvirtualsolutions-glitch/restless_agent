@@ -50,7 +50,7 @@ flowchart LR
 | **Cloudflare** | Compute, storage, and AI via the Cloudflare MCP server. | `agent/connections/cloudflare.ts` |
 | **Supabase** | Databases, auth, and storage via the Supabase MCP server. | `agent/connections/supabase.ts` |
 | **Firecrawl** | Search, scrape, and crawl websites into clean markdown. | `agent/connections/firecrawl.ts` |
-| **Web chat** | Signed-in chat UI with session history. | `app/`, `agent/channels/eve.ts` |
+| **Web chat** | Signed-in chat UI with session history, plus hands-free voice conversation (mic button: speak, hear the reply, repeat). Uses the browser's speech recognition and synthesis, so Chrome, Edge, or Safari. |  `app/_components/use-voice-conversation.ts`, `agent/channels/eve.ts` |
 | **GitHub channel** | Answers `@restless-agentx` mentions in issues and pull requests. | `agent/channels/github.ts` |
 
 Skills are loaded on demand. `investigate` and `review` come from the code extension. `harness-agents` is this project's own.
