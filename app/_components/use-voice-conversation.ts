@@ -42,6 +42,58 @@ export function toSpokenText(markdown: string): string {
   return prose.length > MAX_SPOKEN_CHARS ? `${prose.slice(0, MAX_SPOKEN_CHARS)}…` : prose;
 }
 
+/** Play audio and resolve when it ends; rejects if it cannot play. */
+function playAudio(blob: Blob, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    const done = (error?: unknown) => {
+      URL.revokeObjectURL(url);
+      signal.removeEventListener("abort", onAbort);
+      if (error === undefined) resolve();
+      else reject(error);
+    };
+    const onAbort = () => {
+      audio.pause();
+      done();
+    };
+    signal.addEventListener("abort", onAbort);
+    audio.onended = () => done();
+    audio.onerror = () => done(new Error("Audio playback failed"));
+    audio.play().catch(done);
+  });
+}
+
+/** Browser voice, used when the AI voice is unavailable. */
+function speakWithBrowser(text: string, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = navigator.language || "en-US";
+    utterance.onend = () => resolve();
+    utterance.onerror = () => resolve();
+    signal.addEventListener("abort", () => resolve(), { once: true });
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utterance);
+  });
+}
+
+/** Speak with the AI voice, falling back to the browser voice on any failure. */
+async function speak(text: string, signal: AbortSignal): Promise<void> {
+  try {
+    const response = await fetch("/api/speak", {
+      body: JSON.stringify({ text }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+      signal,
+    });
+    if (!response.ok) throw new Error(`Speech request failed (${response.status})`);
+    await playAudio(await response.blob(), signal);
+  } catch {
+    if (!signal.aborted) await speakWithBrowser(text, signal);
+  }
+}
+
 /**
  * Hands-free voice conversation: listen, send what was said, wait for the agent's turn
  * to finish, read the reply aloud, then listen again.
@@ -64,6 +116,7 @@ export function useVoiceConversation({
   const [error, setError] = useState<string>();
   const [restartTick, setRestartTick] = useState(0);
   const sawBusy = useRef(false);
+  const speechAbort = useRef<AbortController | undefined>(undefined);
   const onTranscriptRef = useRef(onTranscript);
   onTranscriptRef.current = onTranscript;
 
@@ -76,6 +129,7 @@ export function useVoiceConversation({
     setWaiting(false);
     setSpeaking(false);
     sawBusy.current = false;
+    speechAbort.current?.abort();
     window.speechSynthesis?.cancel();
   }, []);
 
@@ -146,16 +200,22 @@ export function useVoiceConversation({
     setWaiting(false);
     const spoken = toSpokenText(latestReply);
     if (spoken.length === 0) return;
-    const utterance = new SpeechSynthesisUtterance(spoken);
-    utterance.lang = navigator.language || "en-US";
-    utterance.onend = () => setSpeaking(false);
-    utterance.onerror = () => setSpeaking(false);
     setSpeaking(true);
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utterance);
+    const controller = new AbortController();
+    speechAbort.current = controller;
+    void speak(spoken, controller.signal).finally(() => {
+      if (speechAbort.current === controller) speechAbort.current = undefined;
+      setSpeaking(false);
+    });
   }, [enabled, waiting, busy, latestReply]);
 
-  useEffect(() => () => window.speechSynthesis?.cancel(), []);
+  useEffect(
+    () => () => {
+      speechAbort.current?.abort();
+      window.speechSynthesis?.cancel();
+    },
+    [],
+  );
 
   return { enabled, error, listening, speaking, stop, supported, toggle, waiting };
 }
