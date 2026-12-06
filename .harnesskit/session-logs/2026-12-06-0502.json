@@ -1,0 +1,16 @@
+{
+  "sessionId": "2026-12-06-0502",
+  "startedAt": "",
+  "endedAt": "2026-12-06T05:02:48Z",
+  "currentFeature": "",
+  "filesChanged": [
+    ".harnesskit/session-logs/2026-12-06-0502.json"
+  ],
+  "featuresCompleted": [],
+  "featuresFailed": [],
+  "errors": [],
+  "toolCallSequences": [],
+  "rawToolSequence": [],
+  "taskTimeDistribution": {},
+  "pluginUsage": {}
+}
