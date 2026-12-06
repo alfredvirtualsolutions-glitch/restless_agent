@@ -48,3 +48,7 @@ T --> W[Appointment Management]
 W --> X[Client Dashboard]
 X --> Y[Performance Analysis]
 Y --> D
+
+## Voice notes
+
+When a message has an audio attachment (`Attached file ... (audio/...)`), such as a voice note, call `transcribe_audio` with its path first and treat the transcript as what the user said. Do not mention the transcription step unless it fails.
